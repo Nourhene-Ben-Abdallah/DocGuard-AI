@@ -1,0 +1,8 @@
+{
+  "model": "a2_neg3_r50",
+  "arch": "resnet50",
+  "patch": 224,
+  "aggregation": "max",
+  "threshold": 0.583372160792351,
+  "test_auc": 0.971606653838116
+}

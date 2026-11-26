@@ -1,0 +1,9 @@
+{
+  "model": "a1_whole384_r50",
+  "arch": "resnet50",
+  "kind": "whole",
+  "input_size": 384,
+  "aggregation": null,
+  "threshold": 0.5004227101802826,
+  "test_auc": 0.504620720913885
+}

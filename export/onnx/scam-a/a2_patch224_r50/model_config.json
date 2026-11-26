@@ -1,0 +1,9 @@
+{
+  "model": "a2_patch224_r50",
+  "arch": "resnet50",
+  "kind": "patch",
+  "input_size": 224,
+  "aggregation": "max",
+  "threshold": 0.37563809752464294,
+  "test_auc": 0.9443477930459847
+}

@@ -1,0 +1,9 @@
+{
+  "model": "a2_neg3_aug_wd_r50",
+  "arch": "resnet50",
+  "kind": "patch",
+  "input_size": 224,
+  "aggregation": "max",
+  "threshold": 0.49260236024856574,
+  "test_auc": 0.9645296906763215
+}

@@ -7,8 +7,10 @@ __pycache__/
 tmp/
 cache/*.npy
 export/**/*.pt
-export/onnx/*.onnx
+export/onnx/**/*.onnx
 data/raw/
 node_modules/
 .env
 * text=auto eol=lf
+mlflow.db
+mlruns/

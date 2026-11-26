@@ -1,0 +1,7 @@
+{
+  "model": "logreg",
+  "kind": "tabular",
+  "n_features": 217,
+  "threshold": null,
+  "test_auc": 0.514049434250059
+}
