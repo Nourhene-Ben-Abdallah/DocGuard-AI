@@ -1,7 +1,0 @@
-{
-  "model": "random_forest",
-  "kind": "tabular",
-  "n_features": 217,
-  "threshold": null,
-  "test_auc": 0.5289076642900374
-}

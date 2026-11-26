@@ -1,9 +1,0 @@
-{
-  "model": "vit_s16_neg3",
-  "arch": "vit_small_patch16_224",
-  "kind": "patch",
-  "input_size": 224,
-  "aggregation": "max",
-  "threshold": 0.15921740233898163,
-  "test_auc": 0.8127895583920706
-}

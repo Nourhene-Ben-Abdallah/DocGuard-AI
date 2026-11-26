@@ -1,7 +1,0 @@
-{
-  "model": "svm_rbf",
-  "kind": "tabular",
-  "n_features": 217,
-  "threshold": null,
-  "test_auc": 0.4926706274138347
-}

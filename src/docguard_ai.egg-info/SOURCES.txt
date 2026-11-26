@@ -10,6 +10,7 @@ src/docguard_ai/data/aiforge_manifest.py
 src/docguard_ai/data/aiforge_split.py
 src/docguard_ai/data/inspect_dataset.py
 src/docguard_ai/data/validate_dataset.py
+src/docguard_ai/inference/onnx_infer.py
 src/docguard_ai/models/__init__.py
 src/docguard_ai/models/cnn_kaggle.py
 src/docguard_ai/models/ml.py
@@ -24,3 +25,4 @@ src/docguard_ai/vision/cache.py
 src/docguard_ai/vision/explain_kaggle.py
 src/docguard_ai/vision/features.py
 src/docguard_ai/vision/patch_variants.py
+tests/test_preproc_parity.py
