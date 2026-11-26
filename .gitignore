@@ -6,8 +6,6 @@ __pycache__/
 .virtual_documents/
 tmp/
 cache/*.npy
-export/**/*.pt
-export/onnx/**/*.onnx
 data/raw/
 node_modules/
 .env
