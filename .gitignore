@@ -11,3 +11,4 @@ export/onnx/*.onnx
 data/raw/
 node_modules/
 .env
+* text=auto eol=lf
