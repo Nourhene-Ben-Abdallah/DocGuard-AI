@@ -48,6 +48,6 @@ stages:
     outs:
     - path: export/onnx
       hash: md5
-      md5: 020c6dd756455a587f9b8b46f274004f.dir
+      md5: 48ea6a251fe76f78f1c100359c440b8e.dir
       size: 604021951
       nfiles: 19

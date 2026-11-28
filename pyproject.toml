@@ -12,7 +12,7 @@ dependencies = ["numpy", "pandas", "scikit-learn", "opencv-python-headless", "ma
 train = ["torch", "torchvision", "timm"]
 ml = ["xgboost", "joblib"]
 dev = ["pytest", "ruff"]
-
+api = ["fastapi", "uvicorn", "python-multipart", "pymongo", "prometheus-client", "httpx", "onnxruntime", "opencv-python-headless"]
 [tool.setuptools.packages.find]
 where = ["src"]
 

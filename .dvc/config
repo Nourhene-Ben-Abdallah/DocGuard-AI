@@ -1,7 +1,6 @@
 [core]
-    remote = storage
-['remote "storage"']
-    url = s3://vishing-detection/dvc-store
-    endpointurl = https://s3.hf.co/Oumaima2003
+    remote = hf-bucket
+['remote "hf-bucket"']
+    url = s3://Docguard/dvc-store
+    endpointurl = https://Oumaima2003.s3.hf.co
     region = us-east-1
-    profile = hf
