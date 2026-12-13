@@ -12,3 +12,6 @@ node_modules/
 * text=auto eol=lf
 mlflow.db
 mlruns/
+data/aiforge_test/
+*.zip
+.venv_xgb/
