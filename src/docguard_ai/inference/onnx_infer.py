@@ -3,13 +3,12 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import cv2
 
+import cv2
 import numpy as np
 
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)  # confirmé par tests/test_preproc_parity.py
 STD = np.array([0.229, 0.224, 0.225], np.float32)
-
 
 
 def pad_to(img: np.ndarray, P: int) -> np.ndarray:
@@ -42,23 +41,35 @@ def to_batch(img: np.ndarray, P: int = 224):
 
 
 class OnnxDetector:
-    def __init__(self, model_dir):
+    def __init__(self, model_dir, threads: int = 0):
         import onnxruntime as ort
+
         d = Path(model_dir)
         self.cfg = json.loads((d / "model_config.json").read_text(encoding="utf-8"))
-        self.sess = ort.InferenceSession(str(d / "model.onnx"), providers=["CPUExecutionProvider"])
+        so = ort.SessionOptions()
+        if threads:
+            so.intra_op_num_threads = threads
+        self.sess = ort.InferenceSession(str(d / "model.onnx"), sess_options=so,
+                                         providers=["CPUExecutionProvider"])
+        self.input_name = self.sess.get_inputs()[0].name
         self.P = int(self.cfg.get("input_size", 224))
         self.thr = float(self.cfg["threshold"])
         self.name = self.cfg["model"]
 
     def predict(self, rgb: np.ndarray, bs: int = 32) -> dict:
         x, origins = to_batch(rgb, self.P)
-        logits = np.concatenate([self.sess.run(None, {"input": x[i:i + bs]})[0].ravel()
-                                 for i in range(0, len(x), bs)])
+        logits = np.concatenate([
+            self.sess.run(None, {self.input_name: x[i:i + bs]})[0].ravel()
+            for i in range(0, len(x), bs)
+        ])
         p = 1.0 / (1.0 + np.exp(-logits))
         j = int(p.argmax())
         ox, oy = origins[j]
-        return {"score": float(p[j]), "forged": bool(p[j] >= self.thr), "threshold": self.thr,
-                "n_patches": int(len(p)),
-                "suspect_box": {"x": ox, "y": oy, "w": self.P, "h": self.P},
-                "model": self.name}
+        return {
+            "score": float(p[j]),
+            "forged": bool(p[j] >= self.thr),
+            "threshold": self.thr,
+            "n_patches": int(len(p)),
+            "suspect_box": {"x": ox, "y": oy, "w": self.P, "h": self.P},
+            "model": self.name,
+        }
