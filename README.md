@@ -1,114 +1,64 @@
 # DocGuard AI
 
-Détection de falsifications locales dans des images de documents (tickets, formulaires).
-Un ResNet50 classe des patchs 224x224 pris en pleine résolution ; le score d'une image est le
-maximum des scores de ses patchs. Le modèle est exporté en ONNX, suivi avec MLflow, versionné avec
-DVC et servi par une API FastAPI (historique dans MongoDB, interface React), le tout
-conteneurisé avec Docker Compose et surveillé avec Prometheus et Grafana.
+Détection de falsifications locales dans des images de documents (tickets, formulaires), avec une chaîne MLOps complète : versioning (DVC), suivi (MLflow), export ONNX, API FastAPI, historique MongoDB, interface React, Docker Compose, monitoring (Prometheus, Grafana), détection de dérive, orchestration (Prefect) et CI/CD (GitHub Actions).
 
-## Pourquoi cette approche
+Projet du cours MLOps (TEK-UP). L'entraînement des modèles a été fait sur GPU Kaggle ; ce dépôt contient les runs exportés, le code de service et l'outillage MLOps.
 
-La zone falsifiée occupe en médiane **0,76 %** de l'image (de 0,003 % à 15 %). Redimensionner
-l'image entière efface la trace de retouche :
+## Le modèle en bref
 
-| Approche | AUC test |
+La zone falsifiée est minuscule (médiane 0,76 % de l'image), donc redimensionner l'image efface la trace. Le modèle classe des patchs 224x224 en pleine résolution (ResNet50, poids ImageNet). Le score d'une image est le maximum des scores de ses patchs, comparé à un seuil choisi sur la validation.
+
+| Mesure (test : 607 falsifiées + 607 authentiques) | Valeur |
 |---|---|
-| ML classique (LogReg, SVM, Random Forest, XGBoost) sur des caractéristiques globales | 0,49 à 0,53 |
-| ResNet50 sur l'image entière redimensionnée à 384 (loss bloquée à 0,693) | 0,505 |
-| **ResNet50 sur patchs 224x224 en pleine résolution** | **0,944 à 0,972** |
+| AUC par image | 0,9716 (erreur standard environ 0,006) |
+| Rappel au seuil 0,583 | 0,873 |
+| Faux positifs au seuil 0,583 | 0,063 |
 
-## Résultats
-
-Jeu de données : AIForge-Doc v2.0 (3 066 paires document falsifié / original / masque, générées
-avec GPT-Image-2). Test : 607 images falsifiées et 607 authentiques. Le seuil de décision est
-choisi sur la validation uniquement.
-
-| Run (ResNet50) | AUC validation | AUC test | Accuracy test |
-|---|---|---|---|
-| a2_patch224_r50 (référence : 1 négatif, sans augmentation) | 0,938 | 0,944 | 0,874 |
-| a2_aug_r50 (+ flips et rotations de 90 degrés) | 0,962 | 0,966 | 0,906 |
-| **a2_neg3_r50 (3 négatifs par positif) : champion** | **0,965** | **0,972** | 0,905 |
-| a2_neg3_aug_wd_r50 (3 négatifs, augmentation, weight decay 1e-2) | 0,964 | 0,965 | 0,895 |
-
-Champion : seuil 0,583, **rappel 0,873**, **faux positifs 0,063**.
-L'erreur standard de l'AUC est d'environ 0,006 : les trois dernières variantes sont
-statistiquement indiscernables, et chaque run n'a qu'une seule seed. Le ViT-Small/16 entraîné avec
-le même protocole est dans `export/scam-b/` et `docs/experiments.md`.
-
-**Le modèle regarde-t-il bien la falsification ?** Mesures sur le test, chacune avec un contrôle :
-
-| Mesure | Falsifié | Contrôle ou hasard |
-|---|---|---|
-| AUC apparié par patch (même endroit, falsifié contre original, 300 paires) | 0,997 | 0,5 |
-| Grad-CAM (layer3) : point maximal dans le masque | 76 % | 5,3 % (patch authentique), 9,7 % (hasard) |
-| Image entière : le patch de score maximal contient le centre de la zone | 82,9 % | 15,9 % |
-| Image entière : le patch de score maximal chevauche la zone | 95,1 % | 22,0 % |
-
-AUC par taille de falsification : de 0,928 (quart le plus petit) à 0,989 (quart le plus grand).
+Limites connues : un seul générateur de falsifications, des PNG non compressés, une seule seed par modèle. Sous compression JPEG qualité 30, le modèle ne sépare plus les deux classes (rappel 0,10, faux positifs 0,10 sur 20 + 20 images). Voir `docs/decisions/`.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph Entrainement["Entraînement (Kaggle, GPU)"]
-        K["Notebooks et modules src/"] --> R["Poids .pt et run.json"]
-    end
-    R --> DVC[("DVC : poids et ONNX")]
-    R --> IMP["import_mlflow.py"]
-    IMP --> MLF["MLflow : suivi et Model Registry"]
-    R --> EXP["export_onnx.py"]
-    EXP --> ONNX["model.onnx"]
-    ONNX --> MLF
-    ONNX --> API
-    subgraph Production["Docker Compose"]
-        UI["Frontend React (nginx)"] -->|"POST /predict"| API["API FastAPI + ONNX Runtime"]
-        API --> MG[("MongoDB : historique")]
-        API -->|"/metrics"| PR["Prometheus"]
-        PR --> GR["Grafana"]
-        PR --> AL["Règles d'alerte"]
-    end
-    MG --> DR["drift_report.py"]
-    MG --> PF["Flow Prefect : dérive, réentraînement, promotion"]
-    PF --> MLF
 ```
+Frontend React (nginx, :8081)
+        |
+        v
+API FastAPI (:8000)  --->  MongoDB (historique : score, verdict, SHA-256)
+   |  ONNX Runtime (CPU)
+   |  /metrics
+   v
+Prometheus (:9090) ---> Grafana (:3000)
 
-| Service | Port local | Rôle |
-|---|---|---|
-| frontend | 8081 | interface React (upload, verdict, zone suspecte, historique) |
-| api | 8000 | FastAPI : `/predict`, `/history`, `/health`, `/metrics`, `/docs` |
-| mongo | 27018 (interne 27017) | historique des prédictions |
-| mlflow | 5000 | suivi des expériences et Model Registry |
-| prometheus | 9090 | collecte des métriques et règles d'alerte |
-| grafana | 3000 | tableau de bord (identifiants de démonstration `admin` / `admin`) |
+MLflow (:5000)  : 10 runs, Model Registry (docguard-detector, alias champion)
+DVC             : poids .pt et ONNX hors de Git (remote S3 compatible)
+Prefect (:4200) : flow de dérive -> export -> promotion conditionnelle
+```
 
 ## Structure du dépôt
 
 ```
-.
-├── src/docguard_ai/
-│   ├── data/            préparation, validation et découpage des données
-│   ├── vision/          cache, caractéristiques, variantes de patchs, Grad-CAM
-│   ├── models/          ResNet50 (cnn_kaggle), ViT, ML classique, sous-groupes, robustesse
-│   ├── inference/       inférence ONNX (grille de patchs, score = maximum)
-│   ├── api/             API FastAPI
-│   ├── monitoring/      dérive : test de Kolmogorov-Smirnov et PSI
-│   ├── orchestration/   flow Prefect (dérive, réentraînement, promotion)
-│   └── tracking/        export des runs et génération du journal d'expériences
-├── scripts/             export ONNX, import MLflow, registry, trafic, dérive, latence
-├── tests/               parité du prétraitement, API, dérive
-├── frontend/            React (Vite) + Dockerfile
-├── monitoring/          configuration Prometheus, règles d'alerte, tableaux Grafana
-├── export/              runs exportés (run.json, scores, figures) ; poids et ONNX suivis par DVC
-├── docs/                journal d'expériences et décisions d'architecture (ADR)
-├── reports/             figures et résultats de dérive
-├── dvc.yaml, params.yaml
-├── docker-compose.yml, Dockerfile.api, Dockerfile.mlflow, requirements-api.txt
-└── pyproject.toml
+src/docguard_ai/
+  api/             API FastAPI (predict, history, health, metrics)
+  inference/       détecteur ONNX (grille de patchs, score = max)
+  models/          entraînement (code Kaggle), ML classique, robustesse
+  vision/          patchs, explicabilité (Grad-CAM)
+  data/            manifeste, découpage sans fuite, validation
+  tracking/        export des runs (run.json), journal des expériences
+  monitoring/      dérive (KS, PSI)
+  orchestration/   flow Prefect
+scripts/           export ONNX, import MLflow, registry, trafic, dérive, latence
+tests/             tests unitaires (prétraitement, API, dérive, flow)
+frontend/          React (Vite)
+monitoring/        configuration Prometheus et Grafana
+docs/decisions/    ADR (décisions d'architecture)
+export/            runs exportés de Kaggle (suivis par DVC pour les poids)
+dvc.yaml, params.yaml
+docker-compose.yml, Dockerfile.api, Dockerfile.mlflow
+.github/workflows/ CI et CD
 ```
 
 ## Installation
 
-Prérequis : Python 3.12, Docker Desktop, Node 20 (seulement pour développer le frontend).
+Prérequis : Python 3.11 ou plus, Docker Desktop, Node 20 (pour le développement du frontend), Git, DVC.
 
 ```bat
 git clone <url-du-depot>
@@ -116,87 +66,63 @@ cd DocGuard
 python -m venv .venv
 .venv\Scripts\activate.bat
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-pip install -e ".[dev,ml,api]"
+pip install -e ".[dev,ml,api]" dvc prefect scipy
 ```
 
-Récupérer les poids et les ONNX (stockés dans un remote DVC compatible S3, pas dans Git) :
+Récupérer les poids et les ONNX (il faut configurer les identifiants du remote dans `.dvc/config.local`, jamais dans Git) :
 
 ```bat
-dvc remote modify --local hf-bucket access_key_id <CLE>
-dvc remote modify --local hf-bucket secret_access_key <SECRET>
 dvc pull
 ```
-
-Les identifiants vont dans `.dvc/config.local`, ignoré par Git. Sans accès au remote, `dvc repro`
-régénère l'ONNX à partir des poids si tu les as déjà localement.
 
 ## Utilisation
 
 ### Lancer toute la pile
 
 ```bat
-docker compose up -d
+docker compose up -d --build
 docker compose ps
-curl http://127.0.0.1:8000/health
 ```
 
-`/health` doit renvoyer `"model":"a2_neg3_r50"` et `"mongo":true`. Ensuite :
+| Service | Adresse |
+|---|---|
+| Frontend | http://localhost:8081 |
+| API (Swagger) | http://localhost:8000/docs |
+| État de l'API | http://localhost:8000/health |
+| MLflow | http://localhost:5000 |
+| Prometheus | http://localhost:9090 |
+| Grafana | http://localhost:3000 (admin / admin, pour la démonstration locale seulement) |
 
-- Interface : http://localhost:8081
-- Documentation de l'API (Swagger / OpenAPI) : http://localhost:8000/docs
-- MLflow : http://localhost:5000
-- Prometheus : http://localhost:9090 (cibles : `/targets`, alertes : `/alerts`)
-- Grafana : http://localhost:3000, dossier `DocGuard`, tableau `DocGuard AI`
+Les fichiers montés (`mlflow.db`, `monitoring/`) doivent exister avant `docker compose up`, sinon Docker crée des dossiers à leur place. Pour les créer : `python scripts/make_monitoring.py`.
 
-Créer les fichiers de monitoring avant le premier `docker compose up` (Docker crée un dossier à la
-place d'un fichier monté qui n'existe pas) :
-
-```bat
-python scripts\make_monitoring.py
-```
-
-### Prédire
+### Prédire en ligne de commande
 
 ```bat
 curl -F "file=@document.png" http://127.0.0.1:8000/predict
 ```
 
-Réponse (extrait) : `score`, `forged`, `threshold`, `n_patches`, `suspect_box` (patch le plus
-suspect, 224x224), `latency_ms`. L'image n'est jamais stockée : MongoDB conserve seulement le
-résultat et l'empreinte SHA-256 du fichier.
+La réponse contient le score, le verdict, le seuil, le nombre de patchs, la boîte du patch le plus suspect et la latence.
 
-### Reproduire le suivi des expériences
+### MLflow et Model Registry
 
 ```bat
-dvc repro
+python scripts\export_onnx.py
 python scripts\import_mlflow.py
 python scripts\log_onnx_mlflow.py
 python scripts\register_champion.py
 mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
-Les 10 runs entraînés sur Kaggle (ML classique, ResNet50, ViT) sont importés depuis leurs
-`run.json`, sans réentraînement. Le champion est enregistré sous `docguard-detector`, alias
-`champion`.
-
-### Tests et qualité du code
+### Pipeline DVC
 
 ```bat
-pytest -q
-ruff check src scripts tests
+dvc repro
+dvc push
 ```
 
-Les tests couvrent la parité du prétraitement avec le code d'entraînement (normalisation, padding
-blanc, grille de patchs), l'API (avec un faux détecteur) et le calcul de dérive.
+`dvc.yaml` décrit l'étape `export_onnx` (poids vers ONNX). L'entraînement a eu lieu sur Kaggle et n'est pas rejoué ici.
 
-## Monitoring
-
-L'API expose `/metrics` : prédictions par verdict, erreurs par type, histogrammes de latence, de
-score et de nombre de patchs. Prometheus applique cinq règles (`monitoring/alerts.yml`) : API
-injoignable, taux d'erreurs, latence p95, part classée falsifiée trop haute ou trop basse. Les
-alertes sont visibles dans Prometheus ; il n'y a pas d'Alertmanager, donc aucun envoi par e-mail.
-
-Dérive des scores : la référence est le jeu de test, le courant est l'historique de l'API.
+### Monitoring et dérive
 
 ```bat
 python scripts\generate_traffic.py --n 40
@@ -204,77 +130,43 @@ python scripts\generate_traffic.py --n 40 --degrade
 python scripts\drift_report.py --limit 40
 ```
 
-| Trafic | KS (score) | PSI (score) | Rappel / faux positifs mesurés via l'API |
-|---|---|---|---|
-| normal (60 prédictions) | 0,10 (p = 0,57) | 0,12 | 0,85 / 0,05 (20 + 20 images) |
-| JPEG qualité 30 (40 prédictions) | 0,46 (p inférieur à 0,0001) | 3,15 | **0,10 / 0,10** (20 + 20 images) |
+`generate_traffic.py` lit des images dans `data/aiforge_test/` (non versionné). `--degrade` recompresse en JPEG qualité 30 pour provoquer une dérive. Le rapport produit `reports/drift_summary.csv` et `reports/drift_scores.png`. Cinq alertes Prometheus sont définies dans `monitoring/alerts.yml` (sans Alertmanager : visibles dans l'interface, non envoyées).
 
-![Dérive de la distribution des scores](reports/drift_scores.png)
+### Orchestration (Prefect)
 
-Après compression JPEG qualité 30, le rappel (0,10) égale le taux de faux positifs (0,10) : le
-modèle n'a plus de pouvoir de détection. Le monitoring le détecte sans étiquettes, mais il ne dit
-pas dans quel sens : ici les scores baissent, donc les falsifications passent.
-Règle de décision de la dérive : avec moins de 200 prédictions, seul le test KS décide, car le PSI
-est trop bruité sur un petit échantillon.
+```bat
+prefect server start
+set PREFECT_API_URL=http://127.0.0.1:4200/api
+set MONGO_URI=mongodb://localhost:27018
+python -m docguard_ai.orchestration.flows --candidate a2_aug_r50
+```
 
-## Performance de l'inférence (CPU)
+Le flow lit les scores récents, teste la dérive (KS), puis exporte le candidat et ne le promeut champion que si son AUC dépasse celle du champion d'au moins 0,01. Sinon le champion est conservé : c'est la stratégie de rollback. Le réentraînement exécute la commande de la variable `RETRAIN_CMD` et est sauté si elle est absente.
 
-La latence est à peu près proportionnelle au nombre de patchs, soit environ 0,13 à 0,17 s par
-patch sur un CPU à 4 cœurs :
+## Tests et qualité
 
-| Patchs | Latence médiane | Maximum |
-|---|---|---|
-| 10 ou moins | 0,9 s | 2,6 s |
-| 11 à 25 | 2,6 s | 11,4 s |
-| 26 à 50 | 6,3 s | 13,9 s |
-| 192 (A4 numérisé, 2480x3508) | 27,3 s | 48,7 s |
+```bat
+ruff check src scripts tests
+pytest -q
+```
 
-Régler les threads ONNX Runtime et la taille de lot (`scripts/bench_latency.py`) gagne au mieux
-20 à 25 % et ne change pas l'ordre de grandeur. Les pistes restantes (quantification int8, ignorer
-les patchs blancs, traitement asynchrone) modifient le comportement ou demandent une
-réévaluation de l'AUC avant d'être adoptées.
+La CI (`.github/workflows/ci.yml`) lance le lint, les tests et le build du frontend à chaque push. La CD (`cd.yml`) construit et publie l'image de l'API sur GitHub Container Registry lors d'un tag `v*`, après `dvc pull` du modèle ; elle demande les secrets `DVC_ACCESS_KEY_ID` et `DVC_SECRET_ACCESS_KEY`.
 
 ## Documentation
 
-- `docs/experiments.md` : journal des runs, généré depuis `export/`.
-- `docs/decisions/` : décisions d'architecture (données et protocole, détection par patchs,
-  sélection du modèle, export ONNX et MLflow).
-- `/docs` de l'API : documentation OpenAPI générée par FastAPI.
+- `docs/decisions/` : décisions d'architecture (ADR), dont l'export ONNX et le suivi MLflow (0005).
+- `docs/experiments.md` : journal des expériences généré depuis les `run.json`.
+- `docs/archive_kaggle/` : historique du notebook Kaggle et environnement d'origine.
 
-## Limites connues
+## Limites
 
-- **Un seul générateur de falsifications** (GPT-Image-2), sur des PNG non compressés : la
-  généralisation à d'autres générateurs ou à de vraies falsifications n'est pas démontrée.
-- **Fragilité à la compression** : le rappel s'effondre sous JPEG qualité 30. La robustesse à
-  qualité 95, 85 et 70 est dans `export/scam-a/a2_neg3_r50/robustness.csv`.
-- **Une seule seed par run** : les écarts inférieurs à 0,01 entre variantes sont du bruit.
-- **Précision en production** : le test est équilibré 50/50. À 1 % de falsifications réelles, avec
-  ce rappel et ces faux positifs, moins de 15 % des alertes seraient de vraies falsifications.
-- **Latence** : une image A4 numérisée prend environ 30 s sur CPU.
-- **Formulaires** : AUC 0,870 et 18 % de faux positifs, mais type de document, source et langue
-  sont confondus (les mêmes 83 paires), donc la cause n'est pas établie.
-- **Pas de vérité terrain en production** : le monitoring suit des indicateurs indirects
-  (distribution des scores, latence, erreurs), pas le rappel réel.
-- **XGBoost** n'est pas exporté en ONNX (fichier joblib illisible avec la version locale) ;
-  c'est un modèle de comparaison dont l'AUC est proche de 0,5.
-- L'entraînement a eu lieu sur GPU Kaggle. En local, le pipeline DVC couvre l'export ONNX ; le
-  réentraînement est déclaré dans le flow Prefect mais n'est pas lancé sur un poste CPU.
-
-## État par rapport au cahier des charges MLOps
-
-| Étape | État |
-|---|---|
-| 1. Cadrage, dépôt Git structuré | Fait |
-| 2. Versioning avec DVC | Partiel : poids et ONNX suivis, remote configuré |
-| 3. MLflow : suivi, comparaison, Model Registry | Fait |
-| 4. Pipeline DVC reproductible, `params.yaml` | Partiel : étape d'export ONNX ; l'évaluation et la lecture de `params.yaml` restent à ajouter |
-| 5. API, Dockerfile d'inférence, Swagger | Fait |
-| 6. Orchestration Prefect | Partiel : flow écrit ; exécution et captures de l'interface à ajouter |
-| 7. CI/CD/CT | Partiel : workflows GitHub Actions écrits ; exécution sur GitHub à confirmer |
-| 8. Déploiement, registry, rollback | Partiel : Docker Compose local ; rollback par alias MLflow ; environnements dev, staging et prod à séparer |
-| 9. Monitoring, dérive, alertes | Fait (Prometheus, Grafana, KS et PSI) ; pas d'Alertmanager |
+- L'entraînement n'est pas reproductible en local (GPU Kaggle, jeu de données externe en archive).
+- Aucune vérité terrain en production : le monitoring suit des indicateurs indirects (distribution des scores, part de falsifiés, latence), pas le rappel réel.
+- La latence est proportionnelle au nombre de patchs (environ 0,14 s par patch sur CPU) : un A4 scanné à 300 dpi (192 patchs) prend environ 27 s.
+- Performances non garanties sur des JPEG fortement compressés.
+- Le modèle XGBoost de comparaison n'est pas exporté en ONNX (fichier joblib incompatible entre versions).
+- Environnements dev, staging et prod non encore séparés.
 
 ## Données
 
-AIForge-Doc v2.0 n'est pas inclus dans ce dépôt. Les index utilisés (`cache/index_*.csv`) sont
-fournis ; les images doivent être obtenues auprès de la source du jeu de données.
+Jeu AIForge-Doc, utilisé pour l'entraînement et l'évaluation. Il n'est pas redistribué dans ce dépôt ; respecter sa licence d'origine.

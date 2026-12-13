@@ -84,9 +84,13 @@ def parity_torch(model, onnx_path: Path, size: int) -> float:
 # ---------------------------------------------------------------- scikit-learn / XGBoost
 def register_xgboost():
     try:
-        from onnxmltools.convert.xgboost.operator_converters.XGBoost import convert_xgboost
+        from onnxmltools.convert.xgboost.operator_converters.XGBoost import (
+            convert_xgboost,
+        )
         from skl2onnx import update_registered_converter
-        from skl2onnx.common.shape_calculator import calculate_linear_classifier_output_shapes
+        from skl2onnx.common.shape_calculator import (
+            calculate_linear_classifier_output_shapes,
+        )
         from xgboost import XGBClassifier
         update_registered_converter(
             XGBClassifier, "XGBoostXGBClassifier", calculate_linear_classifier_output_shapes,
@@ -107,9 +111,9 @@ def n_features_of(model, fallback_csv: Path):
 
 
 def export_sklearn(run: Path, out: Path, features_csv: Path):
+    import onnxruntime as ort
     from skl2onnx import convert_sklearn
     from skl2onnx.common.data_types import FloatTensorType
-    import onnxruntime as ort
 
     register_xgboost()
     model = joblib.load(run / "model.joblib")

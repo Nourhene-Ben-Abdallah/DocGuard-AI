@@ -26,7 +26,7 @@ def best_f1_threshold(y, s) -> float:
 
 
 def build_model(arch: str, pretrained: bool = True, drop: float = 0.1):
-    import timm   # import tardif : les tests locaux n'ont pas besoin de timm
+    import timm  # import tardif : les tests locaux n'ont pas besoin de timm
     return timm.create_model(arch, pretrained=pretrained, num_classes=1, drop_rate=drop)
 
 
