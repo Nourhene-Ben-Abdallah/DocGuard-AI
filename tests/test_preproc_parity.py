@@ -3,7 +3,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 ck = pytest.importorskip("docguard_ai.models.cnn_kaggle")
-from docguard_ai.inference.onnx_infer import grid_origins, pad_to, patch_to_array
+from docguard_ai.inference.onnx_infer import grid_origins, pad_to, patch_to_array  # noqa: E402
 
 
 def test_normalisation_matches_training():

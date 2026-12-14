@@ -13,6 +13,7 @@ train = ["torch", "torchvision", "timm"]
 ml = ["xgboost", "joblib"]
 dev = ["pytest", "ruff"]
 api = ["fastapi", "uvicorn", "python-multipart", "pymongo", "prometheus-client", "httpx", "onnxruntime", "opencv-python-headless"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -20,6 +21,9 @@ where = ["src"]
 pythonpath = ["src", "."]
 testpaths = ["tests"]
 
+[tool.ruff]
+line-length = 120
+
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F", "I"]
-ignore = ["E402", "E701", "E702", "E731"]
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "E701", "E702", "E731"]

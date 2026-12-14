@@ -45,8 +45,8 @@ def inspect(root: str | Path, max_chars: int = 3000) -> dict:
         print("\n=== metadata.jsonl (3 premières lignes) ===")
         with open(meta, encoding="utf-8") as f:
             lines = f.readlines()
-        for l in lines[:3]:
-            print(l.strip()[:600])
+        for line in lines[:3]:
+            print(line.strip()[:600])
         print(f"-> {len(lines)} lignes ; clés :", list(json.loads(lines[0]).keys()))
 
     sm = root / "source_mapping.csv"
