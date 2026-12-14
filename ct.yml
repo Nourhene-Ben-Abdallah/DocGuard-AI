@@ -1,8 +1,12 @@
 name: CT
 on:
-  schedule:
-    - cron: "0 3 * * 1"   # chaque lundi à 3h
   workflow_dispatch:
+    inputs:
+      api_url:
+        description: "URL de l'API (accessible depuis internet)"
+        required: true
+  # schedule:                # à activer quand l'API est hébergée
+  #   - cron: "0 3 * * 1"    # chaque lundi à 3h (secret API_URL requis)
 
 jobs:
   drift-and-retrain:
@@ -13,18 +17,16 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: |
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev,api,ml,train]" scipy mlflow dvc
-      - name: Pull data
-        run: dvc pull
+      - name: Install
+        run: pip install -e ".[dev,api]" scipy
       - name: Drift check
         id: drift
-        run: python scripts/drift_report.py
+        run: python scripts/drift_report.py --api "${{ inputs.api_url || secrets.API_URL }}"
       - name: Retrain if drift
         if: steps.drift.outputs.drift_detected == 'true'
-        run: python scripts/train.py   # adapte au nom de ton script
+        run: echo "Drift détecté : lancer le réentraînement ici"
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: drift-report
           path: reports/
