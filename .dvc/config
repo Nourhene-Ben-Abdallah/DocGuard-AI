@@ -2,5 +2,5 @@
     remote = hf-bucket
 ['remote "hf-bucket"']
     url = s3://Docguard/dvc-store
-    endpointurl = https://Oumaima2003.s3.hf.co
+    endpointurl = TON_ENDPOINT
     region = us-east-1
