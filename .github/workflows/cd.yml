@@ -18,8 +18,8 @@ jobs:
       - run: pip install "dvc[s3]"
       - name: Recuperer le modele champion (DVC)
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.DVC_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.DVC_SECRET_ACCESS_KEY }}
+          HF_KEY: ${{ secrets.HF_ACCESS_KEY_ID }}
+          HF_SECRET: ${{ secrets.HF_SECRET_ACCESS_KEY }}
         run: dvc pull export/onnx
       - name: Nom d'image en minuscules
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}/api" >> "$GITHUB_ENV"
